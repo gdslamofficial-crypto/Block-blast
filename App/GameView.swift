@@ -1,6 +1,6 @@
 import SwiftUI
 
-private let blockColors: [Color] = [
+let blockColors: [Color] = [
     Color(red: 0.98, green: 0.36, blue: 0.40), Color(red: 1.00, green: 0.62, blue: 0.26),
     Color(red: 0.98, green: 0.82, blue: 0.29), Color(red: 0.36, green: 0.82, blue: 0.50),
     Color(red: 0.28, green: 0.76, blue: 0.92), Color(red: 0.42, green: 0.53, blue: 0.98),
@@ -34,6 +34,11 @@ private struct Layout {
         CGPoint(x: finger.x, y: finger.y - 48 - CGFloat(piece.rows) * cell / 2)
     }
 
+    func boardCenter(_ piece: Piece, _ move: Move) -> CGPoint {
+        CGPoint(x: board.minX + (CGFloat(move.col) + CGFloat(piece.cols) / 2) * cell,
+                y: board.minY + (CGFloat(move.row) + CGFloat(piece.rows) / 2) * cell)
+    }
+
     func target(_ piece: Piece, at finger: CGPoint) -> Cell {
         let center = dragCenter(piece, at: finger)
         let x = center.x - CGFloat(piece.cols) * cell / 2 - board.minX
@@ -46,6 +51,8 @@ struct GameView: View {
     @StateObject private var store = GameStore()
     @GestureState private var drag: Drag?
     @State private var confirmRestart = false
+    @State private var menuOpen = false
+    @AppStorage("theme") private var theme = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -67,15 +74,37 @@ struct GameView: View {
                         .allowsHitTesting(false)
                 }
 
+                if let flight = store.flight, let piece = store.game.tray[flight.move.slot] {
+                    PieceView(piece: piece, cell: layout.cell)
+                        .scaleEffect(flight.landed ? 1 : layout.trayCell / layout.cell)
+                        .position(flight.landed ? layout.boardCenter(piece, flight.move)
+                                                : layout.slotCenter(flight.move.slot))
+                        .allowsHitTesting(false)
+                }
+
+                if let burst = store.burst {
+                    BurstView(burst: burst, cell: layout.cell)
+                        .id(burst.id)
+                        .frame(width: layout.boardSide, height: layout.boardSide)
+                        .position(x: layout.board.midX, y: layout.board.midY)
+                        .allowsHitTesting(false)
+                }
+
                 if store.game.isOver { gameOver }
+
+                MenuView(store: store, isOpen: $menuOpen, theme: $theme)
             }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 30).onEnded { value in
+                let across = value.translation.width
+                guard abs(across) > 60, abs(across) > abs(value.translation.height) else { return }
+                withAnimation(.easeOut(duration: 0.25)) { menuOpen = across > 0 }
+            })
             .frame(width: geo.size.width, height: geo.size.height)
             .coordinateSpace(name: "game")
         }
         .background(
-            LinearGradient(colors: [Color(red: 0.13, green: 0.15, blue: 0.32),
-                                    Color(red: 0.07, green: 0.08, blue: 0.18)],
-                           startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+            Theme.at(theme).gradient.ignoresSafeArea())
         .alert("Start a new game?", isPresented: $confirmRestart) {
             Button("New game", role: .destructive) { store.restart() }
             Button("Cancel", role: .cancel) {}
@@ -122,10 +151,6 @@ struct GameView: View {
                     } else if let color = preview[square] {
                         BlockView(color: color, cell: layout.cell).opacity(0.4)
                     }
-                    if store.flash.contains(square) {
-                        RoundedRectangle(cornerRadius: layout.cell * 0.16)
-                            .fill(Color.white).opacity(store.flashOpacity)
-                    }
                 }
                 .frame(width: layout.cell, height: layout.cell)
                 .position(x: (CGFloat(square % Game.size) + 0.5) * layout.cell,
@@ -149,7 +174,7 @@ struct GameView: View {
     private func trayPiece(_ slot: Int, _ layout: Layout) -> some View {
         ZStack {
             Color.clear
-            if let piece = store.game.tray[slot], drag?.slot != slot {
+            if let piece = store.game.tray[slot], drag?.slot != slot, store.flight?.move.slot != slot {
                 PieceView(piece: piece, cell: layout.trayCell)
                     .opacity(store.game.fitsAnywhere(piece) ? 1 : 0.35)
             }
@@ -167,9 +192,10 @@ struct GameView: View {
                 .onEnded { value in
                     guard let piece = store.game.tray[slot] else { return }
                     let target = layout.target(piece, at: value.location)
-                    store.place(slot: slot, row: target.row, col: target.col)
+                    store.place(Move(slot: slot, row: target.row, col: target.col))
                 }
         )
+        .allowsHitTesting(!store.autoPlay)
         .position(layout.slotCenter(slot))
     }
 
@@ -209,18 +235,88 @@ private struct PieceView: View {
     }
 }
 
+/// A block with bevelled edges: light on top, dark underneath.
 private struct BlockView: View {
     let color: Int
     let cell: CGFloat
 
     var body: some View {
-        RoundedRectangle(cornerRadius: cell * 0.16)
-            .fill(blockColors[color])
-            .overlay(
-                RoundedRectangle(cornerRadius: cell * 0.1)
-                    .fill(Color.white.opacity(0.22))
-                    .padding(cell * 0.17))
-            .padding(1)
-            .frame(width: cell, height: cell)
+        let edge = cell * 0.15
+        ZStack {
+            blockColors[color]
+            Bevel(side: 0, edge: edge).fill(Color.white.opacity(0.45))
+            Bevel(side: 1, edge: edge).fill(Color.black.opacity(0.14))
+            Bevel(side: 2, edge: edge).fill(Color.black.opacity(0.32))
+            Bevel(side: 3, edge: edge).fill(Color.white.opacity(0.18))
+        }
+        .frame(width: cell - 1, height: cell - 1)
+        .clipShape(RoundedRectangle(cornerRadius: cell * 0.08))
+        .frame(width: cell, height: cell)
+    }
+}
+
+/// One edge of a block: 0 top, 1 right, 2 bottom, 3 left.
+private struct Bevel: Shape {
+    let side: Int
+    let edge: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let inner = rect.insetBy(dx: edge, dy: edge)
+        func corners(_ r: CGRect) -> [CGPoint] {
+            [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
+             CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]
+        }
+        let a = corners(rect), b = corners(inner), n = (side + 1) % 4
+        var path = Path()
+        path.addLines([a[side], a[n], b[n], b[side]])
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Cleared blocks spin away while the points pop up.
+private struct BurstView: View {
+    let burst: Burst
+    let cell: CGFloat
+    @State private var gone = false
+    @State private var popped = false
+    @State private var faded = false
+
+    private var praise: String {
+        if burst.combo > 1 { return "Combo \(burst.combo)" }
+        switch burst.squares.count {
+        case ...8: return "Nice!"
+        case ...16: return "Super!"
+        default: return "Wow!"
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach(burst.squares.keys.sorted(), id: \.self) { square in
+                let row = square / Game.size, col = square % Game.size
+                BlockView(color: burst.squares[square] ?? 0, cell: cell)
+                    .brightness(gone ? 0.5 : 0)
+                    .scaleEffect(gone ? 0.01 : 1)
+                    .rotationEffect(.degrees(gone ? 120 : 0))
+                    .animation(.easeIn(duration: 0.3).delay(Double(row + col) * 0.02), value: gone)
+                    .position(x: (CGFloat(col) + 0.5) * cell, y: (CGFloat(row) + 0.5) * cell)
+            }
+            VStack(spacing: 0) {
+                Text(praise).font(.system(size: 40, weight: .black, design: .rounded))
+                    .foregroundColor(blockColors[2])
+                Text("+\(burst.points)").font(.system(size: 30, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white)
+            }
+            .shadow(color: .black.opacity(0.6), radius: 4, y: 2)
+            .scaleEffect(popped ? 1 : 0.3)
+            .opacity(faded ? 0 : 1)
+            .offset(y: faded ? -40 : 0)
+        }
+        .onAppear {
+            gone = true
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { popped = true }
+            withAnimation(.easeIn(duration: 0.3).delay(0.7)) { faded = true }
+        }
     }
 }

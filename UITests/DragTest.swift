@@ -15,5 +15,16 @@ final class DragTest: XCTestCase {
         start.press(forDuration: 0.2, thenDragTo: end)
 
         XCTAssertNotEqual(score.label, "0")
+
+        board.swipeRight()
+        let auto = app.buttons["Auto play"]
+        XCTAssertTrue(auto.waitForExistence(timeout: 5))
+        sleep(1)
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/menu.png"))
+        let before = Int(score.label) ?? 0
+        auto.tap()
+        sleep(15)
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/auto.png"))
+        XCTAssertGreaterThan(Int(score.label) ?? 0, before + 10)
     }
 }

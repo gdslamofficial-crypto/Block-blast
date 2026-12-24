@@ -12,7 +12,7 @@ var g = Game()
 check(g.tray.count == 3 && !g.isOver, "new game has three pieces")
 g.tray = [dot, dot, dot]
 check(g.place(slot: 0, row: 8, col: 0) == nil, "cannot place off the board")
-check(g.place(slot: 0, row: 0, col: 0) == [], "placing without a line clears nothing")
+check(g.place(slot: 0, row: 0, col: 0) == [:], "placing without a line clears nothing")
 check(g.score == 1, "one point per square")
 check(g.place(slot: 1, row: 0, col: 0) == nil, "cannot place on a filled square")
 check(g.place(slot: 0, row: 1, col: 1) == nil, "cannot reuse a spent piece")
@@ -47,3 +47,16 @@ for _ in 0..<200 {
     }
 }
 check(true, "200 random games play through")
+
+var scores: [Int] = []
+for _ in 0..<5 {
+    var a = Game()
+    var moves = 0
+    while moves < 300, !a.isOver, let m = a.bestMove() {
+        if a.place(slot: m.slot, row: m.row, col: m.col) == nil { check(false, "auto play makes legal moves") }
+        moves += 1
+    }
+    print("     auto play: \(moves) moves, score \(a.score)")
+    scores.append(a.score)
+}
+check(scores.sorted()[2] > 1000, "auto play gets a high score")

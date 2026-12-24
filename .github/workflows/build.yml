@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check game rules
-        run: swiftc App/Game.swift Tests/main.swift -o "$RUNNER_TEMP/rules" && "$RUNNER_TEMP/rules"
+        run: swiftc -O App/Game.swift Tests/main.swift -o "$RUNNER_TEMP/rules" && "$RUNNER_TEMP/rules"
       - name: Generate Xcode project
         run: brew install xcodegen && xcodegen generate
       - name: Build unsigned IPA
@@ -40,4 +40,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view latest || gh release create latest --title "Block Puzzle" --notes "Unsigned IPA. Sign it before installing."
-          gh release upload latest BlockPuzzle.ipa screenshot.png --clobber
+          gh release upload latest BlockPuzzle.ipa screenshot.png $(ls /tmp/menu.png /tmp/auto.png) --clobber

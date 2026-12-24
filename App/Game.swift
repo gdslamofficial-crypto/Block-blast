@@ -73,8 +73,15 @@ struct Game: Codable {
         }
     }
 
-    /// Places a tray piece. Returns the squares that were cleared, or nil if the move is illegal.
-    mutating func place(slot: Int, row: Int, col: Int) -> Set<Int>? {
+    /// Places a tray piece and deals again once the tray is empty.
+    /// Returns the cleared squares with their colours, or nil if the move is illegal.
+    mutating func place(slot: Int, row: Int, col: Int) -> [Int: Int]? {
+        let cleared = drop(slot: slot, row: row, col: col)
+        if tray.allSatisfy({ $0 == nil }) { deal() }
+        return cleared
+    }
+
+    private mutating func drop(slot: Int, row: Int, col: Int) -> [Int: Int]? {
         guard tray.indices.contains(slot), let piece = tray[slot],
               canPlace(piece, row: row, col: col) else { return nil }
 
@@ -83,22 +90,21 @@ struct Game: Codable {
         }
         tray[slot] = nil
 
-        var cleared = Set<Int>()
+        var cleared: [Int: Int] = [:]
         var lines = 0
         for i in 0..<Self.size {
             let rowSquares = (0..<Self.size).map { i * Self.size + $0 }
             let colSquares = (0..<Self.size).map { $0 * Self.size + i }
             for line in [rowSquares, colSquares] where line.allSatisfy({ board[$0] != nil }) {
-                cleared.formUnion(line)
+                for square in line { cleared[square] = board[square] }
                 lines += 1
             }
         }
-        for square in cleared { board[square] = nil }
+        for square in cleared.keys { board[square] = nil }
 
         combo = lines > 0 ? combo + 1 : 0
         score += piece.cells.count + 5 * lines * (lines + 1) * combo
 
-        if tray.allSatisfy({ $0 == nil }) { deal() }
         return cleared
     }
 
@@ -106,5 +112,55 @@ struct Game: Codable {
     mutating func deal() {
         let playable = Piece.all.filter(fitsAnywhere)
         tray = [playable.randomElement(), Piece.all.randomElement(), Piece.all.randomElement()].shuffled()
+    }
+}
+
+struct Move: Equatable {
+    var slot: Int
+    var row: Int
+    var col: Int
+}
+
+/// Auto play: looks ahead through every piece in the tray, keeping only the best boards.
+extension Game {
+    func bestMove(beamWidth: Int = 24) -> Move? {
+        var beam: [(first: Move?, game: Game, value: Double)] = [(nil, self, 0)]
+        var best: Move?
+        for _ in 0..<tray.count {
+            var next: [(first: Move?, game: Game, value: Double)] = []
+            for state in beam {
+                for slot in state.game.tray.indices where state.game.tray[slot] != nil {
+                    for row in 0..<Self.size {
+                        for col in 0..<Self.size {
+                            var game = state.game
+                            guard game.drop(slot: slot, row: row, col: col) != nil else { continue }
+                            let first = state.first ?? Move(slot: slot, row: row, col: col)
+                            next.append((first, game, game.value(since: score)))
+                        }
+                    }
+                }
+            }
+            if next.isEmpty { break }
+            next.sort { $0.value > $1.value }
+            beam = Array(next.prefix(beamWidth))
+            best = beam[0].first
+        }
+        return best
+    }
+
+    /// Higher is better: open boards with smooth edges and room for the big pieces.
+    private func value(since oldScore: Int) -> Double {
+        var filled = 0, edges = 0
+        for r in 0..<Self.size {
+            for c in 0..<Self.size {
+                let here = board[r * Self.size + c] != nil
+                if here { filled += 1 }
+                if c + 1 < Self.size, here != (board[r * Self.size + c + 1] != nil) { edges += 1 }
+                if r + 1 < Self.size, here != (board[(r + 1) * Self.size + c] != nil) { edges += 1 }
+            }
+        }
+        let bigPieces = [["XXX", "XXX", "XXX"], ["XXXXX"], ["X", "X", "X", "X", "X"]]
+        let room = bigPieces.filter { fitsAnywhere(Piece($0, color: 0)) }.count
+        return Double(score - oldScore) * 0.1 - Double(filled) - Double(edges) * 0.8 + Double(room) * 15
     }
 }
