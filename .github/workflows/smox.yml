@@ -1,0 +1,55 @@
+name: Build Smox IPA
+on:
+  push:
+    branches: [main]
+    paths: [smox/**, .github/workflows/smox.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: smox
+  cancel-in-progress: true
+env:
+  GH_TOKEN: ${{ github.token }}
+defaults:
+  run:
+    working-directory: smox
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build unsigned IPA
+        run: |
+          xcodebuild build -project Smox.xcodeproj -scheme Smox -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Smox.app Payload/
+          zip -qry Smox.ipa Payload
+      - name: Publish
+        run: |
+          gh release view smox || gh release create smox --title "Smox" --notes "Unsigned IPA. Sign it before installing." || true
+          gh release upload smox Smox.ipa --clobber
+  screenshot:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - name: Open the app on a simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
+          xcrun simctl boot "$UDID"
+          xcodebuild build -project Smox.xcodeproj -scheme Smox -destination "id=$UDID" -derivedDataPath build
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Smox.app
+          xcrun simctl launch "$UDID" com.smoxtrade.app
+          sleep 25
+          xcrun simctl io "$UDID" screenshot smox.png
+          xcrun simctl spawn "$UDID" launchctl list | grep com.smoxtrade.app
+      - name: Publish
+        run: |
+          gh release view smox || gh release create smox --title "Smox" --notes "Unsigned IPA. Sign it before installing." || true
+          gh release upload smox smox.png --clobber

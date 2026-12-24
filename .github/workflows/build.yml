@@ -2,6 +2,7 @@ name: Build IPA
 on:
   push:
     branches: [main]
+    paths-ignore: [smox/**, .github/workflows/smox.yml]
   workflow_dispatch:
 permissions:
   contents: write

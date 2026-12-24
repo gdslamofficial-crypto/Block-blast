@@ -4,3 +4,4 @@ build-sim/
 Payload/
 *.ipa
 .DS_Store
+smox/Info.plist
