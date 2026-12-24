@@ -1,0 +1,43 @@
+name: Build IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check game rules
+        run: swiftc App/Game.swift Tests/main.swift -o "$RUNNER_TEMP/rules" && "$RUNNER_TEMP/rules"
+      - name: Generate Xcode project
+        run: brew install xcodegen && xcodegen generate
+      - name: Build unsigned IPA
+        run: |
+          xcodebuild build -project BlockPuzzle.xcodeproj -scheme BlockPuzzle \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/BlockPuzzle.app Payload/
+          zip -qry BlockPuzzle.ipa Payload
+      - name: Test on simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild test -project BlockPuzzle.xcodeproj -scheme BlockPuzzle \
+            -destination "id=$UDID" -parallel-testing-enabled NO -derivedDataPath build-sim
+          xcrun simctl launch "$UDID" com.blockpuzzle.game
+          sleep 5
+          xcrun simctl io "$UDID" screenshot screenshot.png
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest || gh release create latest --title "Block Puzzle" --notes "Unsigned IPA. Sign it before installing."
+          gh release upload latest BlockPuzzle.ipa screenshot.png --clobber
