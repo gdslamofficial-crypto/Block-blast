@@ -1,10 +1,10 @@
 import SwiftUI
 
 let blockColors: [Color] = [
-    Color(red: 0.98, green: 0.36, blue: 0.40), Color(red: 1.00, green: 0.62, blue: 0.26),
-    Color(red: 0.98, green: 0.82, blue: 0.29), Color(red: 0.36, green: 0.82, blue: 0.50),
-    Color(red: 0.28, green: 0.76, blue: 0.92), Color(red: 0.42, green: 0.53, blue: 0.98),
-    Color(red: 0.74, green: 0.45, blue: 0.96),
+    Color(red: 0.90, green: 0.20, blue: 0.22), Color(red: 0.96, green: 0.49, blue: 0.13),
+    Color(red: 0.98, green: 0.76, blue: 0.14), Color(red: 0.25, green: 0.73, blue: 0.27),
+    Color(red: 0.22, green: 0.72, blue: 0.93), Color(red: 0.20, green: 0.38, blue: 0.90),
+    Color(red: 0.55, green: 0.33, blue: 0.86),
 ]
 
 private struct Drag: Equatable {
@@ -19,14 +19,21 @@ private struct Layout {
     var boardSide: CGFloat { min(size.width - 32, size.height * 0.56) }
     var cell: CGFloat { boardSide / CGFloat(Game.size) }
     var board: CGRect {
-        CGRect(x: (size.width - boardSide) / 2, y: 96, width: boardSide, height: boardSide)
+        CGRect(x: (size.width - boardSide) / 2, y: top, width: boardSide, height: boardSide)
     }
+    /// Spare height on tall phones is shared above and below the game.
+    var spare: CGFloat { max(0, size.height - 150 - boardSide - 16 - slotWidth) }
+    var top: CGFloat { 150 + spare * 0.3 }
     var slotWidth: CGFloat { boardSide / 3 }
-    var trayCell: CGFloat { slotWidth * 0.86 / 5 }
+
+    /// Tray pieces are drawn as large as their slot allows.
+    func trayCell(_ piece: Piece) -> CGFloat {
+        min(cell * 0.62, slotWidth * 0.94 / CGFloat(max(piece.rows, piece.cols)))
+    }
 
     func slotCenter(_ slot: Int) -> CGPoint {
         CGPoint(x: board.minX + slotWidth * (CGFloat(slot) + 0.5),
-                y: board.maxY + 24 + slotWidth / 2)
+                y: board.maxY + 16 + spare * 0.25 + slotWidth / 2)
     }
 
     /// The dragged piece floats above the finger so it stays visible.
@@ -50,7 +57,6 @@ private struct Layout {
 struct GameView: View {
     @StateObject private var store = GameStore()
     @GestureState private var drag: Drag?
-    @State private var confirmRestart = false
     @State private var menuOpen = false
     @AppStorage("theme") private var theme = 0
 
@@ -58,9 +64,15 @@ struct GameView: View {
         GeometryReader { geo in
             let layout = Layout(size: geo.size)
             ZStack(alignment: .topLeading) {
-                header
-                    .frame(width: layout.boardSide, height: 72)
-                    .position(x: geo.size.width / 2, y: 44)
+                topBar
+                    .frame(width: layout.boardSide, height: 44)
+                    .position(x: geo.size.width / 2, y: 28)
+                Text("\(store.game.score)")
+                    .font(.system(size: 60, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white)
+                    .shadow(color: .black.opacity(0.25), radius: 0, y: 3)
+                    .accessibilityIdentifier("score")
+                    .position(x: geo.size.width / 2, y: (50 + layout.top) / 2)
 
                 board(layout)
                     .frame(width: layout.boardSide, height: layout.boardSide)
@@ -76,7 +88,7 @@ struct GameView: View {
 
                 if let flight = store.flight, let piece = store.game.tray[flight.move.slot] {
                     PieceView(piece: piece, cell: layout.cell)
-                        .scaleEffect(flight.landed ? 1 : layout.trayCell / layout.cell)
+                        .scaleEffect(flight.landed ? 1 : layout.trayCell(piece) / layout.cell)
                         .position(flight.landed ? layout.boardCenter(piece, flight.move)
                                                 : layout.slotCenter(flight.move.slot))
                         .allowsHitTesting(false)
@@ -105,47 +117,32 @@ struct GameView: View {
         }
         .background(
             Theme.at(theme).gradient.ignoresSafeArea())
-        .alert("Start a new game?", isPresented: $confirmRestart) {
-            Button("New game", role: .destructive) { store.restart() }
-            Button("Cancel", role: .cancel) {}
-        }
     }
 
-    private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("\(store.game.score)")
-                    .font(.system(size: 40, weight: .heavy, design: .rounded))
-                    .accessibilityIdentifier("score")
-                Text("Best \(store.best)")
-                    .font(.system(.subheadline, design: .rounded))
-                    .foregroundColor(.white.opacity(0.65))
-            }
+    private var topBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "crown.fill").font(.system(size: 24))
+            Text("\(store.best)")
+                .font(.system(size: 26, weight: .heavy, design: .rounded))
+                .accessibilityLabel("Best \(store.best)")
             Spacer()
-            if store.game.combo > 1 {
-                Text("Combo ×\(store.game.combo)")
-                    .font(.system(.headline, design: .rounded))
-                    .foregroundColor(blockColors[2])
-            }
-            Button { confirmRestart = true } label: {
-                Image(systemName: "arrow.counterclockwise")
-                    .font(.title3.bold())
+            Button { withAnimation(.easeOut(duration: 0.25)) { menuOpen = true } } label: {
+                Image(systemName: "gearshape.fill").font(.system(size: 27))
+                    .foregroundColor(.white)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(Color.white.opacity(0.1)))
             }
-            .accessibilityLabel("New game")
+            .accessibilityLabel("Menu")
         }
-        .foregroundColor(.white)
+        .foregroundColor(blockColors[2])
     }
 
     private func board(_ layout: Layout) -> some View {
         let preview = previewSquares(layout)
         return ZStack {
-            RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)).padding(-5)
+            RoundedRectangle(cornerRadius: 6).fill(Color(red: 0.09, green: 0.12, blue: 0.27)).padding(-4)
             ForEach(0..<(Game.size * Game.size), id: \.self) { square in
                 ZStack {
-                    RoundedRectangle(cornerRadius: layout.cell * 0.16)
-                        .fill(Color.white.opacity(0.06)).padding(1)
+                    Rectangle().fill(Color(red: 0.14, green: 0.18, blue: 0.36)).padding(0.5)
                     if let color = store.game.board[square] {
                         BlockView(color: color, cell: layout.cell)
                     } else if let color = preview[square] {
@@ -175,7 +172,7 @@ struct GameView: View {
         ZStack {
             Color.clear
             if let piece = store.game.tray[slot], drag?.slot != slot, store.flight?.move.slot != slot {
-                PieceView(piece: piece, cell: layout.trayCell)
+                PieceView(piece: piece, cell: layout.trayCell(piece))
                     .opacity(store.game.fitsAnywhere(piece) ? 1 : 0.35)
             }
         }
@@ -241,7 +238,7 @@ private struct BlockView: View {
     let cell: CGFloat
 
     var body: some View {
-        let edge = cell * 0.15
+        let edge = cell * 0.17
         ZStack {
             blockColors[color]
             Bevel(side: 0, edge: edge).fill(Color.white.opacity(0.45))
@@ -249,8 +246,8 @@ private struct BlockView: View {
             Bevel(side: 2, edge: edge).fill(Color.black.opacity(0.32))
             Bevel(side: 3, edge: edge).fill(Color.white.opacity(0.18))
         }
-        .frame(width: cell - 1, height: cell - 1)
-        .clipShape(RoundedRectangle(cornerRadius: cell * 0.08))
+        .frame(width: cell - 0.5, height: cell - 0.5)
+        .clipShape(RoundedRectangle(cornerRadius: cell * 0.04))
         .frame(width: cell, height: cell)
     }
 }

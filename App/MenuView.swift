@@ -10,7 +10,7 @@ struct Theme {
     }
 
     static let all = [
-        Theme(name: "Blue", top: Color(red: 0.27, green: 0.38, blue: 0.70), bottom: Color(red: 0.18, green: 0.25, blue: 0.52)),
+        Theme(name: "Blue", top: Color(red: 0.27, green: 0.37, blue: 0.66), bottom: Color(red: 0.24, green: 0.33, blue: 0.61)),
         Theme(name: "Night", top: Color(red: 0.13, green: 0.15, blue: 0.32), bottom: Color(red: 0.05, green: 0.06, blue: 0.14)),
         Theme(name: "Purple", top: Color(red: 0.45, green: 0.27, blue: 0.68), bottom: Color(red: 0.22, green: 0.13, blue: 0.42)),
         Theme(name: "Forest", top: Color(red: 0.14, green: 0.45, blue: 0.40), bottom: Color(red: 0.06, green: 0.22, blue: 0.24)),
