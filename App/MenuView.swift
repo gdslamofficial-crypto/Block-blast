@@ -40,7 +40,7 @@ struct MenuView: View {
 
     private var panel: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("Menu").font(.system(.largeTitle, design: .rounded).bold())
+            logo
 
             row(store.autoPlay ? "Stop auto play" : "Auto play",
                 icon: store.autoPlay ? "stop.fill" : "play.fill") {
@@ -76,6 +76,22 @@ struct MenuView: View {
         .frame(width: 290, alignment: .leading)
         .frame(maxHeight: .infinity)
         .background(Color(red: 0.10, green: 0.12, blue: 0.26).ignoresSafeArea())
+    }
+
+    private var logo: some View {
+        VStack(alignment: .leading, spacing: -6) {
+            ForEach(["BLOCK", "BUST"], id: \.self) { word in
+                HStack(spacing: 1) {
+                    ForEach(Array(word.enumerated()), id: \.offset) { index, letter in
+                        Text(String(letter)).foregroundColor(blockColors[(index + word.count) % blockColors.count])
+                    }
+                }
+            }
+        }
+        .font(.system(size: 46, weight: .black, design: .rounded))
+        .shadow(color: .black.opacity(0.5), radius: 0, y: 3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Block Bust")
     }
 
     private func row(_ title: String, icon: String, action: @escaping () -> Void) -> some View {

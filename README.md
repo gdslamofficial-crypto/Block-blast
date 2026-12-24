@@ -1,4 +1,4 @@
-# Block Puzzle
+# Block Bust
 
 Drag blocks onto the 8×8 board. Fill a row or column to clear it.
 Swipe right for the menu: auto play, backgrounds and credits.

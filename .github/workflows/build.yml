@@ -32,12 +32,13 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcodebuild test -project BlockPuzzle.xcodeproj -scheme BlockPuzzle \
             -destination "id=$UDID" -parallel-testing-enabled NO -derivedDataPath build-sim
-          xcrun simctl launch "$UDID" com.blockpuzzle.game
+          xcrun simctl launch "$UDID" com.blockbust.game
           sleep 5
           xcrun simctl io "$UDID" screenshot screenshot.png
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view latest || gh release create latest --title "Block Puzzle" --notes "Unsigned IPA. Sign it before installing."
+          gh release view latest || gh release create latest --title "Block Bust" --notes "Unsigned IPA. Sign it before installing."
+          gh release edit latest --title "Block Bust"
           gh release upload latest BlockPuzzle.ipa screenshot.png $(ls /tmp/menu.png /tmp/auto.png) --clobber
